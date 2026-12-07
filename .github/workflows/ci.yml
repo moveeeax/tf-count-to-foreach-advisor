@@ -1,0 +1,78 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ["1.25", "stable"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go }}
+          cache: true
+
+      - name: go build
+        run: go build ./...
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "gofmt needed on:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: go test
+        run: go test -race ./...
+
+  selfcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: true
+
+      - name: build the CLI
+        run: go build -o tf-count-to-foreach-advisor ./cmd/tf-count-to-foreach-advisor
+
+      # The example module is deliberately broken, so a clean exit means the
+      # advisor stopped detecting its own fixtures.
+      - name: the positional example must be flagged
+        run: |
+          set +e
+          ./tf-count-to-foreach-advisor --from-files examples/positional --fail-on high
+          code=$?
+          set -e
+          if [ "$code" -ne 1 ]; then
+            echo "expected exit 1 on examples/positional, got $code"
+            exit 1
+          fi
+
+      - name: the migrated example must be clean
+        run: ./tf-count-to-foreach-advisor --from-files examples/migrated --fail-on low
+
+      - name: moved blocks are generated
+        run: |
+          ./tf-count-to-foreach-advisor --from-files examples/positional --emit-moved | tee moved.tf
+          grep -q 'aws_db_instance.shard\["orders"\]' moved.tf

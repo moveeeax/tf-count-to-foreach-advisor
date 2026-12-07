@@ -1,0 +1,22 @@
+# Built binary at the repo root only — a bare pattern would also match the
+# cmd/tf-count-to-foreach-advisor source directory.
+/tf-count-to-foreach-advisor
+/moved.tf
+/dist/
+/coverage.out
+
+# Go build artifacts
+/*.exe
+/*.test
+/*.out
+
+# Terraform leftovers, if anyone runs terraform in the examples
+**/.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl
+
+# Keep every fixture tracked, whatever the globs above say.
+!testdata/**
+!**/testdata/**
+!examples/**
